@@ -94,9 +94,11 @@ export class AndroidBootImageArtifactReader extends PositionalArtifactReader<And
       entries.set(entry.adapterKey, entry);
     }
     // Unexposed layout bytes leave coverage unknown, as unparsed metadata does.
+    // So do trailing bytes after the image that are not an AVB footer.
     const unknownCoverage =
       tableResult.degraded ||
       footerResult.degraded ||
+      (!footerResult.avb.present && initial.size > header.imageEnd) ||
       header.unexposedLayoutBytes ||
       tableResult.table?.unexposedSectionBytes === true;
     return {

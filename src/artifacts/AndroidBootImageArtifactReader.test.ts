@@ -306,6 +306,34 @@ it("inventories an image whose final page padding is absent", async () => {
   expect(stored.get("ramdisk")?.equals(ramdisk)).toBe(true);
 });
 
+it("keeps coverage unknown when undecoded bytes follow the boot image", async () => {
+  const image = buildBootImage({ version: 3, cmdline: "console=tty0" });
+  const short = await scanCanonicalArtifactInventory(
+    await writeCarrier(
+      "short-tail.img",
+      Buffer.concat([image, Buffer.alloc(16)]),
+    ),
+  );
+  expect(short.limitations.join(" ")).toContain(
+    "16 trailing bytes follow the boot image and are shorter than a 64-byte AVB footer.",
+  );
+  expect(short.coverage.status).toBe("unknown");
+  const long = await scanCanonicalArtifactInventory(
+    await writeCarrier(
+      "appended.img",
+      Buffer.concat([image, Buffer.alloc(4096, 0x41)]),
+    ),
+  );
+  expect(long.limitations.join(" ")).toContain(
+    "4096 trailing bytes follow the boot image and were not decoded as an AVB footer.",
+  );
+  expect(long.coverage.status).toBe("unknown");
+  const signed = await scanCanonicalArtifactInventory(
+    await writeCarrier("signed.img", appendAvbFooter(image)),
+  );
+  expect(signed.coverage.status).toBe("complete");
+});
+
 it("fails closed on truncation and overlapping ranges", async () => {
   const truncated = await writeCarrier(
     "truncated.img",
