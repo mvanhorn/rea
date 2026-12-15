@@ -127,9 +127,65 @@ it("reads hyphenated architecture qualifiers", () => {
   });
 });
 
+it("reads the obsolete < and > relations and implicit exact versions as dpkg does", () => {
+  expect(
+    parseDebianRelationshipField(
+      "libc6 (> 2.0), perl (< 5.10) | perl-base (5.10)",
+    ),
+  ).toEqual({
+    groups: [
+      [
+        {
+          name: "libc6",
+          arch_qualifier: null,
+          operator: ">=",
+          version: "2.0",
+          arch_restriction: null,
+        },
+      ],
+      [
+        {
+          name: "perl",
+          arch_qualifier: null,
+          operator: "<=",
+          version: "5.10",
+          arch_restriction: null,
+        },
+        {
+          name: "perl-base",
+          arch_qualifier: null,
+          operator: "=",
+          version: "5.10",
+          arch_restriction: null,
+        },
+      ],
+    ],
+    unreadCount: 0,
+    firstUnread: null,
+  });
+  expect(parseDebianDependency("libc6 (>> 2.0)")).toMatchObject({
+    operator: ">>",
+    version: "2.0",
+  });
+  expect(parseDebianDependency("libc6 (<< 2.0)")).toMatchObject({
+    operator: "<<",
+    version: "2.0",
+  });
+  expect(parseDebianDependency("libc6 ()")).toBeNull();
+  expect(parseDebianDependency("foo (1.0 2.0)")).toBeNull();
+  expect(parseDebianDependency("baz (1:)")).toBeNull();
+  expect(parseDebianDependency("baz (1.0-)")).toBeNull();
+  expect(parseDebianDependency("baz (x:1.0)")).toBeNull();
+  expect(parseDebianRelationshipField("foo (1.0 2.0), baz (1:)")).toEqual({
+    groups: [],
+    unreadCount: 2,
+    firstUnread: "foo (1.0 2.0)",
+  });
+});
+
 it("returns relationship alternatives it cannot read, as written", () => {
   expect(
-    parseDebianRelationshipField("libc6 (>= 2.34), libbar (2.0) | libbaz"),
+    parseDebianRelationshipField("libc6 (>= 2.34), libbar (>=) | libbaz"),
   ).toEqual({
     groups: [
       [
@@ -152,7 +208,7 @@ it("returns relationship alternatives it cannot read, as written", () => {
       ],
     ],
     unreadCount: 1,
-    firstUnread: "libbar (2.0)",
+    firstUnread: "libbar (>=)",
   });
 });
 

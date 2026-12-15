@@ -891,7 +891,7 @@ it("keeps an unreadable dependency alternative as an issue and reports partial c
   const report = await parse(
     debPackageFixture({
       controlText:
-        "Package: hello\nVersion: 1.0\nArchitecture: all\nDepends: libc6 (>= 2.34), libbar (2.0) | libfoo:kfreebsd-amd64\n",
+        "Package: hello\nVersion: 1.0\nArchitecture: all\nDepends: libc6 (>= 2.34), libbar (>=) | libfoo:kfreebsd-amd64\n",
     }),
   );
   expect(report.control?.relationships.depends).toEqual([
@@ -918,10 +918,49 @@ it("keeps an unreadable dependency alternative as an issue and reports partial c
     kind: "malformed",
     member: "control.tar",
     field: "Depends",
-    detail: unreadableRelationshipsDetail("Depends", 1, "libbar (2.0)"),
+    detail: unreadableRelationshipsDetail("Depends", 1, "libbar (>=)"),
     offset: null,
   });
   expect(report.coverage.status).toBe("partial");
+});
+
+it("reads the obsolete relation spellings dpkg accepts without an unreadable-alternative issue", async () => {
+  const report = await parse(
+    debPackageFixture({
+      controlText:
+        "Package: hello\nVersion: 1.0\nArchitecture: all\nDepends: libc6 (> 2.0), perl (< 5.10) | perl-base (5.10)\n",
+    }),
+  );
+  expect(report.control?.relationships.depends).toEqual([
+    [
+      {
+        name: "libc6",
+        arch_qualifier: null,
+        operator: ">=",
+        version: "2.0",
+        arch_restriction: null,
+      },
+    ],
+    [
+      {
+        name: "perl",
+        arch_qualifier: null,
+        operator: "<=",
+        version: "5.10",
+        arch_restriction: null,
+      },
+      {
+        name: "perl-base",
+        arch_qualifier: null,
+        operator: "=",
+        version: "5.10",
+        arch_restriction: null,
+      },
+    ],
+  ]);
+  expect(report.issues.filter((issue) => issue.field === "Depends")).toEqual(
+    [],
+  );
 });
 
 it("reads a maintainer script interpreter when later bytes are not UTF-8", async () => {

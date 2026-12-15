@@ -250,7 +250,19 @@ export const parseDebianVersion = (
   return { version: { raw: trimmed, epoch, upstream, revision }, issue };
 };
 
-const OPERATOR_PATTERN = /^(<<|<=|=|>=|>>)/u;
+const OPERATOR_PATTERN = /^(?:<<|<=|<|=|>=|>>|>)/u;
+
+/**
+ * The relation dpkg reads from a written operator. dpkg still accepts the
+ * obsolete `<` and `>`, which mean `<=` and `>=`, and reads a version written
+ * without an operator as `=`.
+ */
+const relationOperator = (written: string | undefined): DebVersionOperator => {
+  if (written === undefined) return "=";
+  if (written === "<") return "<=";
+  if (written === ">") return ">=";
+  return written as DebVersionOperator;
+};
 
 /**
  * Fixed allowance for relationship items (alternatives plus nested
@@ -357,11 +369,20 @@ export const parseDebianDependency = (
     const close = rest.indexOf(")");
     if (close === -1) return null;
     const inner = rest.slice(1, close).trim();
-    const op = OPERATOR_PATTERN.exec(inner);
-    if (op?.[1] === undefined) return null;
-    operator = op[1] as DebVersionOperator;
-    version = inner.slice(op[0].length).trim();
+    const written = OPERATOR_PATTERN.exec(inner)?.[0];
+    operator = relationOperator(written);
+    version = inner.slice(written?.length ?? 0).trim();
     if (version.length === 0) return null;
+    // Only infer `=` from text dpkg would read as one valid version.
+    if (written === undefined) {
+      const parsed = parseDebianVersion(version);
+      if (
+        /\s/u.test(version) ||
+        parsed.version === null ||
+        parsed.issue !== null
+      )
+        return null;
+    }
     rest = rest.slice(close + 1).trim();
   }
   let arch_restriction: ParsedDebianDependency["arch_restriction"] = null;
