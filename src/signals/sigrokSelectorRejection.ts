@@ -93,7 +93,7 @@ export const parseSigrokSelectorRejection = (
   const [inputFormat = "", ...inputOptions] =
     selection.input_format?.split(":") ?? [];
   const inputFormatRefusal = `Error: unknown input module '${inputFormat}'.`;
-  if (inputFormat !== "" && hasDiagnostic(`cli: ${inputFormatRefusal}`))
+  if (inputFormat !== "" && hasDiagnostic(inputFormatRefusal))
     return rejectedSelector(
       "input_format",
       inputFormatRefusal,
