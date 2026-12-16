@@ -17,6 +17,8 @@ describe("adbHostFileName", () => {
     ["/data/local/tmp/a\\b", "a\\b"],
     ["/data/local/tmp/report:2024", "report:2024"],
     ["/data/local/tmp/a*b.txt", "a*b.txt"],
+    ["/data/local/tmp/nul .txt", "nul .txt"],
+    ["/data/local/tmp/CONIN$", "CONIN$"],
     ["/data/local/tmp/re\u007fport", "re\u007fport"],
   ])("accepts the POSIX device path %s", (devicePath, fileName) => {
     expect(adbHostFileName(devicePath, "linux")).toEqual({
@@ -46,6 +48,12 @@ describe("adbHostFileName", () => {
     ["/data/local/tmp/LPT9", "reserved_name"],
     ["/data/local/tmp/COM¹.txt", "reserved_name"],
     ["/data/local/tmp/lpt³", "reserved_name"],
+    ["/data/local/tmp/nul .txt", "reserved_name"],
+    ["/data/local/tmp/CON .log", "reserved_name"],
+    ["/data/local/tmp/CONIN$", "reserved_name"],
+    ["/data/local/tmp/conout$.txt", "reserved_name"],
+    ["/data/local/tmp/ConOut$  .log", "reserved_name"],
+    ["/data/local/tmp/com0.txt", "reserved_name"],
     ["/data/local/tmp/report:2024", "unsupported_character"],
     ["/data/local/tmp/report.", "trailing_dot_or_space"],
     ["/data/local/tmp/report ", "trailing_dot_or_space"],
