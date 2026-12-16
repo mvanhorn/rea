@@ -263,3 +263,66 @@ it("charges repeated stored sections against the selected expansion allowance", 
     true,
   );
 });
+
+it("reports bytes outside the header and every section as unknown coverage", async () => {
+  const container = applePefContainer();
+  const bytes = Buffer.concat([container, Buffer.alloc(64, 0x41)]);
+  const reader = new ApplePefArtifactReader(
+    await writePef("trailing-bytes.pef", bytes),
+  );
+  try {
+    const { entries, coverage } = await readAll(reader);
+    expect(entries.map((entry) => entry.path)).toEqual([
+      "header.bin",
+      "sections/0-code-text.bin",
+      "sections/1-constant-const.bin",
+      "sections/2-loader.bin",
+    ]);
+    expect(coverage).toEqual([
+      {
+        status: "unknown",
+        limitations: [
+          `64 byte(s) in 1 range(s), the first at offset ${String(container.length)}, lie outside the PEF header, every section and their alignment padding and were not exposed as entries.`,
+        ],
+      },
+    ]);
+  } finally {
+    await reader.close();
+  }
+});
+
+it("accepts zero-filled alignment padding around sections as complete coverage", async () => {
+  const container = applePefContainer({
+    sections: [{ sectionKind: 0, shareKind: 4, data: SAMPLE_PPC_CODE }],
+  });
+  const tail = 16 - (container.length % 16);
+  const padded = Buffer.concat([container, Buffer.alloc(tail)]);
+  const zeroed = new ApplePefArtifactReader(
+    await writePef("padded.pef", padded),
+  );
+  const filled = new ApplePefArtifactReader(
+    await writePef(
+      "filled-padding.pef",
+      Buffer.from(padded).fill(0xff, 68, 80),
+    ),
+  );
+  try {
+    const clean = await readAll(zeroed);
+    expect(clean.entries.map((entry) => entry.path)).toEqual([
+      "header.bin",
+      "sections/0-code.bin",
+    ]);
+    expect(clean.coverage).toEqual([{ status: "complete", limitations: [] }]);
+    expect((await readAll(filled)).coverage).toEqual([
+      {
+        status: "unknown",
+        limitations: [
+          "12 byte(s) in 1 range(s), the first at offset 68, lie outside the PEF header, every section and their alignment padding and were not exposed as entries.",
+        ],
+      },
+    ]);
+  } finally {
+    await zeroed.close();
+    await filled.close();
+  }
+});

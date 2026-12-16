@@ -11,6 +11,7 @@ import {
   type PefEntryFact,
 } from "../domain/apple/pef.js";
 import { ParseFailureError } from "../domain/parseFailure.js";
+import { unaccountedBytes } from "../domain/unaccountedBytes.js";
 import type { StableRegularFileDescriptor } from "../filesystem/RegularFile.js";
 import {
   ArtifactEntryContentUnavailable,
@@ -74,17 +75,15 @@ export class ApplePefArtifactReader extends PositionalArtifactReader<ApplePefMet
   ): Promise<PositionalArtifactEntries<ApplePefMetadata>> {
     this.#outOfRange.clear();
     const { handle, initial } = await this.verifyCarrier(signal);
+    const read = createExactArtifactRead(
+      this.format,
+      handle,
+      initial.size,
+      signal,
+    );
     let inspection;
     try {
-      inspection = await inspectApplePef({
-        length: initial.size,
-        read: createExactArtifactRead(
-          this.format,
-          handle,
-          initial.size,
-          signal,
-        ),
-      });
+      inspection = await inspectApplePef({ length: initial.size, read });
     } catch (cause: unknown) {
       if (cause instanceof ParseFailureError) {
         if (cause.failure.kind === "limit") {
@@ -141,16 +140,59 @@ export class ApplePefArtifactReader extends PositionalArtifactReader<ApplePefMet
       return entry;
     });
 
+    const limitations = [
+      ...inspection.limitations,
+      ...(await unaccountedLimitations(inspection.entries, initial.size, read)),
+    ];
+
     return {
       entries,
       coverage: {
-        status: inspection.limitations.length === 0 ? "complete" : "unknown",
-        limitations: [...inspection.limitations],
+        status: limitations.length === 0 ? "complete" : "unknown",
+        limitations,
       },
       formatMetadata: applePefMetadataSchema.parse(inspection.facts),
     };
   }
 }
+
+const PEF_CONTAINER_ALIGNMENT = 16;
+
+const unaccountedLimitations = async (
+  facts: readonly PefEntryFact[],
+  fileSize: number,
+  read: (offset: number, length: number) => Promise<Buffer>,
+): Promise<string[]> => {
+  const extents = facts
+    .filter((fact) => fact.length > 0 && fact.offset < fileSize)
+    .map((fact) => ({
+      offset: fact.offset,
+      size: Math.min(fact.length, fileSize - fact.offset),
+    }))
+    .sort((left, right) => left.offset - right.offset);
+  const padding: { offset: number; size: number }[] = [];
+  let reach = 0;
+  const padUntil = async (limit: number): Promise<void> => {
+    if (
+      limit > reach &&
+      Math.ceil(reach / PEF_CONTAINER_ALIGNMENT) * PEF_CONTAINER_ALIGNMENT ===
+        limit &&
+      (await read(reach, limit - reach)).every((byte) => byte === 0)
+    )
+      padding.push({ offset: reach, size: limit - reach });
+  };
+  for (const extent of extents) {
+    await padUntil(extent.offset);
+    reach = Math.max(reach, extent.offset + extent.size);
+  }
+  await padUntil(fileSize);
+  const gap = unaccountedBytes(0, fileSize, [...extents, ...padding]);
+  return gap.firstOffset === null
+    ? []
+    : [
+        `${String(gap.bytes)} byte(s) in ${String(gap.ranges)} range(s), the first at offset ${String(gap.firstOffset)}, lie outside the PEF header, every section and their alignment padding and were not exposed as entries.`,
+      ];
+};
 
 const entryOf = (fact: PefEntryFact): PositionalArtifactEntry => ({
   ...positionalRegionEntry(

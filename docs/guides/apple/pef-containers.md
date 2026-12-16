@@ -87,6 +87,10 @@ sections are served as stored opcode bytes and record a limitation. Containers
 with relocation sections (`reloc_section_count > 0`) record a limitation and do
 not apply relocations.
 
+Bytes outside the header and every section are not exposed as entries. Unless
+they are zero-filled padding up to the next 16-byte boundary, coverage is
+`unknown` with a limitation giving their byte count and first offset.
+
 ## Limits
 
 Two representation ceilings refuse a container; this release has no runtime
