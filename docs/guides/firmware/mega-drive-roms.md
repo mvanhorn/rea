@@ -31,7 +31,8 @@ DOS MZ or FAT header is left to that format when it also contains `SEGA` at
   Other characters stay in `unknown_device_characters`. The letters are `J`
   joypad, `6` six-button, `0` Master System joypad, `4` multitap, `K`
   keyboard, `P` printer, `B` control ball, `F` floppy, `L` activator, `M`
-  mouse, `C` CD-ROM, `R` RS-232, `T` tablet, `V` paddle, `S` analog.
+  mouse, `G` Menacer light gun, `C` CD-ROM, `R` RS-232, `T` tablet, `V` paddle,
+  `S` analog.
 - `initial_ssp` and `reset_pc`, plus `vectors`: 64 big-endian longwords.
   Unassigned slots are named `reserved`.
 - `checksum.declared` and `checksum.computed`. The computed value is the

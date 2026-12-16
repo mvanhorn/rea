@@ -560,6 +560,8 @@ const megaDriveExternalRamSchema = z.strictObject({
   end: uint32.nullable(),
 });
 
+export const MEGA_DRIVE_DEVICE_LETTER = /^[046BCFGJKLMPRSTV]$/u;
+
 /** Sega Mega Drive / Genesis cartridge header and vector table. */
 export const megaDriveRomMetadataSchema = z.strictObject({
   kind: z.literal("mega-drive-rom"),
@@ -580,7 +582,7 @@ export const megaDriveRomMetadataSchema = z.strictObject({
   revision: megaDriveTextSchema,
   device_support: megaDriveTextSchema,
   /** Known device letters, in header order, with spaces skipped. */
-  devices: z.array(z.string().regex(/^[046BCFJKLMPRSTV]$/u)),
+  devices: z.array(z.string().regex(MEGA_DRIVE_DEVICE_LETTER)),
   /** Non-space characters outside the known device set. */
   unknown_device_characters: z.string(),
   region: megaDriveTextSchema,

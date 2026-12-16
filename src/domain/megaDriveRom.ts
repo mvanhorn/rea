@@ -1,8 +1,9 @@
 import { hexBytes } from "../kernel/byteToHex.js";
 import { readUint16At, readUint32At } from "./binaryContainer.js";
-import type {
-  MegaDriveRomEntryMetadata,
-  MegaDriveRomMetadata,
+import {
+  MEGA_DRIVE_DEVICE_LETTER,
+  type MegaDriveRomEntryMetadata,
+  type MegaDriveRomMetadata,
 } from "./formatMetadata/packageAndGameMetadata.js";
 import type {
   RegionDecodeFailure,
@@ -79,24 +80,6 @@ const SMD_MARK_OFFSET = 8;
 const SMD_MARK = [0xaa, 0xbb] as const;
 /** Copier header byte 2. This bit means more split parts follow. */
 const SMD_SPLIT_FOLLOWS = 0x40;
-
-const DEVICE_LETTERS = new Set([
-  "J",
-  "6",
-  "0",
-  "4",
-  "K",
-  "P",
-  "B",
-  "F",
-  "L",
-  "M",
-  "C",
-  "R",
-  "T",
-  "V",
-  "S",
-]);
 
 const REGION_LETTERS = new Set(["J", "U", "E", "A", "B"]);
 
@@ -472,7 +455,7 @@ const deviceLetters = (
     if (byte === 0x20) continue;
     const printable = byte >= 0x21 && byte <= 0x7e;
     const char = printable ? String.fromCharCode(byte) : "?";
-    if (printable && DEVICE_LETTERS.has(char)) devices.push(char);
+    if (printable && MEGA_DRIVE_DEVICE_LETTER.test(char)) devices.push(char);
     else unknown += char;
   }
   return { devices, unknown };

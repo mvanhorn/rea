@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { megaDriveRomMetadataSchema } from "./formatMetadata/packageAndGameMetadata.js";
 import {
   interleaveMegaDriveSmd,
   megaDriveExternalRam,
@@ -260,6 +261,15 @@ it("flags ROM and RAM ranges that disagree with the image", () => {
 
   const shifted = decodedRom({ romStart: 0x200 });
   expect(shifted.limitations.join("\n")).toContain("file offset 0 is mapped");
+});
+
+it("recognizes the Menacer light-gun device letter G", () => {
+  const rom = decodedRom({ devices: "JG" });
+  const metadata = megaDriveRomMetadataSchema.parse(rom.metadata);
+  expect(metadata.devices).toEqual(["J", "G"]);
+  expect(rom.metadata.unknown_device_characters).toBe("");
+  expect(rom.limitations).toEqual([]);
+  expect(rom.complete).toBe(true);
 });
 
 it("keeps raw bytes for an unprintable field and an unknown device letter", () => {
