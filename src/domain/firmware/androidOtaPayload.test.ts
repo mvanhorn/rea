@@ -1005,3 +1005,32 @@ it("compares each digest claim when operation data is shared", async () => {
     },
   });
 });
+
+it("counts bytes left unreferenced before the payload signature", () => {
+  const boot = Buffer.alloc(4096, 0x42);
+  const signature = androidOtaSignatureBlob(Buffer.from("payload-sig"));
+  const built = buildAndroidOtaPayload({
+    partitions: [{ name: "boot", operations: [{ type: 0, data: boot }] }],
+    payloadSignature: signature,
+    signaturesOffset: boot.length + 8,
+  });
+  const split = built.length - signature.length;
+  const payload = Buffer.concat([
+    built.subarray(0, split),
+    Buffer.from("HIDDEN!!"),
+    built.subarray(split),
+  ]);
+  expect(parse(payload)).toMatchObject({
+    ok: true,
+    value: { unreferencedBlobBytes: 8 },
+  });
+  for (const contiguous of [
+    fullAndroidOtaPayload(),
+    deltaAndroidOtaPayload(),
+  ]) {
+    expect(parse(contiguous)).toMatchObject({
+      ok: true,
+      value: { unreferencedBlobBytes: 0 },
+    });
+  }
+});

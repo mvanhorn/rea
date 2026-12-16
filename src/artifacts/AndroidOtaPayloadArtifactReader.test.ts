@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { AndroidOtaPayloadArtifactReader } from "./AndroidOtaPayloadArtifactReader.js";
 import { ArtifactEntryContentUnavailable } from "../resources/ArtifactReader.js";
 import {
+  androidOtaSignatureBlob,
   buildAndroidOtaPayload,
   fullAndroidOtaPayload,
   v1AndroidOtaPayload,
@@ -371,5 +372,32 @@ it("refuses trailing payloadSignature blobs that exceed the fixed signature coun
   }
   await expect(scanCanonicalArtifactInventory(path)).rejects.toThrow(
     /signature count exceeds the fixed 64-signature ceiling/u,
+  );
+});
+
+it("reports unreferenced blob bytes between operation data and the signature", async () => {
+  const boot = Buffer.alloc(4096, 0x42);
+  const signature = androidOtaSignatureBlob(Buffer.from("payload-sig"));
+  const built = buildAndroidOtaPayload({
+    partitions: [{ name: "boot", operations: [{ type: 0, data: boot }] }],
+    payloadSignature: signature,
+    signaturesOffset: boot.length + 8,
+  });
+  const split = built.length - signature.length;
+  const payload = Buffer.concat([
+    built.subarray(0, split),
+    Buffer.from("HIDDEN!!"),
+    built.subarray(split),
+  ]);
+  const snapshot = await scanCanonicalArtifactInventory(
+    await writeCarrier("payload.bin", payload),
+  );
+  expect(
+    snapshot.occurrences.find((row) => row.logical_path === "boot.img")
+      ?.hash_status,
+  ).toBe("verified");
+  expect(snapshot.coverage.status).toBe("unknown");
+  expect(snapshot.limitations).toContainEqual(
+    expect.stringContaining("8 byte(s) inside the data blob"),
   );
 });

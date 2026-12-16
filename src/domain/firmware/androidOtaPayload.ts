@@ -321,6 +321,7 @@ export interface AndroidOtaPayload {
   readonly vabcCompressionParam: string | null;
   readonly apexInfo: readonly AndroidOtaApexInfo[];
   readonly blobTruncated: boolean;
+  readonly unreferencedBlobBytes: number;
   readonly unclaimedSuffixBytes: number;
   readonly limitations: readonly string[];
 }
@@ -983,7 +984,7 @@ export const parseAndroidOtaPayload = (
       : { blobOffset: signaturesOffset, size: signaturesSize };
   let payloadSignatureRange: AndroidOtaPayload["payloadSignatureRange"] = null;
   let blobTruncated = fileSize < header.blobOffset;
-  let declaredBlobEnd = 0;
+  const blobRanges: { start: number; end: number }[] = [];
   if (signatureDeclaration !== null) {
     const { blobOffset, size } = signatureDeclaration;
     const offset = header.blobOffset + blobOffset;
@@ -999,7 +1000,7 @@ export const parseAndroidOtaPayload = (
           ),
         );
       if (size > 0) payloadSignatureRange = { offset, bytes: size };
-      declaredBlobEnd = blobOffset + size;
+      blobRanges.push({ start: blobOffset, end: blobOffset + size });
     }
   }
 
@@ -1020,7 +1021,7 @@ export const parseAndroidOtaPayload = (
           ),
         );
       if (end > blobAvailable) blobTruncated = true;
-      declaredBlobEnd = Math.max(declaredBlobEnd, end);
+      if (!blobTruncated) blobRanges.push({ start: operation.dataOffset, end });
     }
   }
 
@@ -1098,6 +1099,15 @@ export const parseAndroidOtaPayload = (
     },
   );
 
+  let declaredBlobEnd = 0;
+  let unreferencedBlobBytes = 0;
+  if (!blobTruncated) {
+    blobRanges.sort((a, b) => a.start - b.start);
+    for (const { start, end } of blobRanges) {
+      unreferencedBlobBytes += Math.max(0, start - declaredBlobEnd);
+      declaredBlobEnd = Math.max(declaredBlobEnd, end);
+    }
+  }
   const unclaimedSuffixBytes = blobTruncated
     ? 0
     : blobAvailable - declaredBlobEnd;
@@ -1107,6 +1117,10 @@ export const parseAndroidOtaPayload = (
   ];
   if (blobTruncated)
     limitations.push(ANDROID_OTA_PAYLOAD_LIMITATIONS.blobTruncated);
+  if (unreferencedBlobBytes > 0)
+    limitations.push(
+      `Android OTA payload has ${String(unreferencedBlobBytes)} byte(s) inside the data blob that no install operation or the payload signature references; they were not inventoried.`,
+    );
   if (unclaimedSuffixBytes > 0)
     limitations.push(
       `Android OTA payload has ${String(unclaimedSuffixBytes)} byte(s) at offset ${String(fileSize - unclaimedSuffixBytes)} after the declared data and signature; they were not inventoried.`,
@@ -1157,6 +1171,7 @@ export const parseAndroidOtaPayload = (
       : null,
     apexInfo: manifest.value.apex,
     blobTruncated,
+    unreferencedBlobBytes,
     unclaimedSuffixBytes,
     limitations,
   });
