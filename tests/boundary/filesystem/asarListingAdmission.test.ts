@@ -303,15 +303,31 @@ it("retains inventory facts for members with unreadable packed offsets", async (
 });
 
 it.each([
-  { name: "readable members", second: { size: 4, offset: "4" }, gap: false },
+  {
+    name: "readable members",
+    second: { size: 4, offset: "4" },
+    gap: false,
+    pastEnd: false,
+  },
   {
     name: "a range past the end",
     second: { size: 8, offset: "4" },
     gap: true,
+    pastEnd: true,
   },
-  { name: "an invalid offset", second: { size: 4, offset: "04" }, gap: true },
-  { name: "an unusable size", second: { size: "4", offset: "4" }, gap: true },
-])("reports packed coverage with $name", async ({ second, gap }) => {
+  {
+    name: "an invalid offset",
+    second: { size: 4, offset: "04" },
+    gap: true,
+    pastEnd: false,
+  },
+  {
+    name: "an unusable size",
+    second: { size: "4", offset: "4" },
+    gap: true,
+    pastEnd: false,
+  },
+])("reports packed coverage with $name", async ({ second, gap, pastEnd }) => {
   const header = asarHeaderBytes(
     JSON.stringify({ files: { a: { size: 4, offset: "0" }, b: second } }),
   );
@@ -333,6 +349,11 @@ it.each([
             status: "unknown",
             limitations: [
               `4 byte(s) in 1 range(s), the first at offset ${String(header.length + 4)}, lie after the ASAR header outside every readable packed member and were not exposed as entries.`,
+              ...(pastEnd
+                ? [
+                    `1 packed member(s) declare a byte range that extends past the end of the ${String(header.length + 8)}-byte archive and cannot be read.`,
+                  ]
+                : []),
             ],
           }
         : { status: "complete", limitations: [] },
@@ -341,6 +362,47 @@ it.each([
     await reader.close();
   }
 });
+
+it.each([
+  { name: "the second member boundary", dataBytes: 10, pastEnd: 1 },
+  { name: "the end of the header", dataBytes: 0, pastEnd: 2 },
+])(
+  "reports unknown coverage for an archive cut at $name",
+  async ({ dataBytes, pastEnd }) => {
+    const header = asarHeaderBytes(
+      JSON.stringify({
+        files: {
+          "a.js": { size: 10, offset: "0" },
+          "b.js": { size: 6, offset: "10" },
+        },
+      }),
+    );
+    const archiveBytes = header.length + dataBytes;
+    const path = await archiveWith(
+      Buffer.concat([header, Buffer.alloc(16, "x")]).subarray(0, archiveBytes),
+    );
+    const reader = new AsarArtifactReader(path);
+    try {
+      const coverage: ArtifactReaderTraversal[] = [];
+      const paths: string[] = [];
+      for await (const entry of reader.entries(undefined, {
+        onCoverage: (value) => coverage.push(value),
+      }))
+        paths.push(entry.path);
+      expect(paths).toEqual(["a.js", "b.js"]);
+      expect(coverage).toEqual([
+        {
+          status: "unknown",
+          limitations: [
+            `${String(pastEnd)} packed member(s) declare a byte range that extends past the end of the ${String(archiveBytes)}-byte archive and cannot be read.`,
+          ],
+        },
+      ]);
+    } finally {
+      await reader.close();
+    }
+  },
+);
 
 const invalidSize = (declared: string) =>
   `ASAR entry declares ${declared}, which is not a non-negative safe integer.`;

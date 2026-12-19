@@ -856,30 +856,41 @@ const asarCoverage = (
       limitations: ["ASAR header extents were not established."],
     };
   const dataStart = 8 + extents.headerBytes;
-  const members = listed.flatMap((facts) => {
+  const members: { readonly offset: number; readonly size: number }[] = [];
+  let pastEnd = 0;
+  for (const facts of listed) {
     if (facts.kind !== "file" || facts.unpacked || facts.size === null)
-      return [];
+      continue;
     const offset = packedStart(facts, extents);
-    return offset !== undefined &&
+    if (offset === undefined) continue;
+    if (
       Number.isSafeInteger(offset) &&
       offset <= extents.archiveBytes &&
       facts.size <= extents.archiveBytes - offset
-      ? [{ offset, size: facts.size }]
-      : [];
-  });
+    )
+      members.push({ offset, size: facts.size });
+    else pastEnd += 1;
+  }
   const unaccounted = unaccountedBytes(
     dataStart,
     extents.archiveBytes,
     members,
   );
-  return unaccounted.firstOffset === null
-    ? { status: "complete", limitations: [] }
-    : {
-        status: "unknown",
-        limitations: [
+  const limitations = [
+    ...(unaccounted.firstOffset === null
+      ? []
+      : [
           `${String(unaccounted.bytes)} byte(s) in ${String(unaccounted.ranges)} range(s), the first at offset ${String(unaccounted.firstOffset)}, lie after the ASAR header outside every readable packed member and were not exposed as entries.`,
-        ],
-      };
+        ]),
+    ...(pastEnd === 0
+      ? []
+      : [
+          `${String(pastEnd)} packed member(s) declare a byte range that extends past the end of the ${String(extents.archiveBytes)}-byte archive and cannot be read.`,
+        ]),
+  ];
+  return limitations.length === 0
+    ? { status: "complete", limitations: [] }
+    : { status: "unknown", limitations };
 };
 
 type AsarEntryState = {
