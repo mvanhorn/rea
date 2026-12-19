@@ -75,8 +75,7 @@ export const nugetNupkgEntryRole = (name: string): NugetNupkgEntryRole => {
   if (
     lower === "[content_types].xml" ||
     lower.startsWith("_rels/") ||
-    lower.startsWith("package/") ||
-    lower.endsWith(".rels")
+    lower.startsWith("package/")
   )
     return "opc";
   const slash = lower.indexOf("/");

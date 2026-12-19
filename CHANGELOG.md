@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep NuGet package members ending in `.rels` in their folder role outside `_rels/` and `package/`, matching how NuGet treats them as package files. Thanks @mvanhorn.
+
 - Report a MetaTrader MQL program cut inside its three-byte `EX-` or `EX5` magic as truncated.
 
 - Report a VS Code extension (.vsix) cut inside its four-byte ZIP signature as truncated.
