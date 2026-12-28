@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { LC } from "./machoLoadCommandCodes.js";
+import { readMachoCommandNames } from "./machoCommandNames.js";
 import { hasMachoMagic, readMachoHeaderPrefixFacts } from "./machoContainer.js";
 import {
   claimsExecutableHeader,
@@ -198,6 +200,51 @@ it("distinguishes an invalid cmdsize from missing command bytes", () => {
       kind: "malformed",
       offset: 0,
       message: expect.stringContaining("invalid cmdsize 0"),
+    },
+  });
+});
+
+it("decodes 32-bit LC_ROUTINES fields and rejects truncated payloads", async () => {
+  const image = Buffer.alloc(68);
+  image.writeUInt32LE(0xfeedface, 0);
+  image.writeUInt32LE(7, 4);
+  image.writeUInt32LE(6, 12);
+  image.writeUInt32LE(1, 16);
+  image.writeUInt32LE(40, 20);
+  image.writeUInt32LE(LC.ROUTINES, 28);
+  image.writeUInt32LE(40, 32);
+  image.writeUInt32LE(0x1f00, 36);
+  image.writeUInt32LE(2, 40);
+  const read = async (offset: number, size: number) =>
+    image.subarray(offset, offset + size);
+  const decoded = await readMachoCommandNames(read, image.length, 128, 2);
+  expect(decoded.commands[0]).toMatchObject({
+    command: LC.ROUTINES,
+    size: 40,
+    fullyDecoded: true,
+    fixedFields: {
+      init_address: 0x1f00,
+      init_module: 2,
+      reserved1: 0,
+      reserved2: 0,
+      reserved3: 0,
+      reserved4: 0,
+      reserved5: 0,
+      reserved6: 0,
+    },
+  });
+  expect(
+    decodeMachoFixedWordFields(LC.ROUTINES_64, Buffer.alloc(64), true),
+  ).toBeUndefined();
+  image.writeUInt32LE(36, 32);
+  await expect(
+    readMachoCommandNames(read, image.length, 128, 2),
+  ).rejects.toMatchObject({
+    failure: {
+      kind: "malformed",
+      format: "macho",
+      offset: 28,
+      field: "fixed command fields",
     },
   });
 });
